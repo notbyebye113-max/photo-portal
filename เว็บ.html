@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Photo Portal & FTP Settings</title>
+    <!-- Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    
+    <style>
+        :root {
+            --primary: #007bff;
+            --primary-hover: #0056b3;
+            --success: #28a745;
+            --success-hover: #218838;
+            --bg: #f4f7f6;
+            --card-bg: #ffffff;
+            --text-main: #333;
+            --text-sub: #666;
+            --gold: #b89456;
+        }
+
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: var(--bg); margin: 0; padding: 0; display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
+        
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+        /* Login Overlay */
+        #loginOverlay { position: fixed; inset: 0; background: rgba(244, 247, 246, 0.95); z-index: 2000; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(10px); transition: 0.3s; }
+        .login-box { background: white; padding: 40px 30px; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); width: 90%; max-width: 400px; text-align: center; }
+        .login-input { width: 100%; padding: 12px; margin-bottom: 15px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; outline: none; }
+        .login-input:focus { border-color: var(--primary); }
+
+        /* Container & Cards */
+        .main-wrapper { width: 100%; max-width: 900px; display: none; flex-direction: column; gap: 20px; padding: 20px; padding-bottom: 60px; }
+        .card { background: var(--card-bg); padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        .card-header { margin-top: 0; margin-bottom: 15px; color: var(--text-main); font-size: 1.25rem; display: flex; align-items: center; gap: 8px; border-bottom: 2px solid #f0f0f0; padding-bottom: 10px; }
+        
+        p { color: var(--text-sub); font-size: 14px; margin-bottom: 15px; line-height: 1.5; }
+
+        /* Buttons */
+        button, .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-family: inherit; cursor: pointer; transition: 0.2s; border: none; border-radius: 8px; font-weight: 600; }
+        .btn-primary { background: var(--primary); color: white; padding: 12px 20px; font-size: 15px; text-decoration: none; width: 100%; }
+        .btn-primary:hover { background: var(--primary-hover); }
+        .btn-success { background: var(--success); color: white; padding: 12px 20px; font-size: 15px; width: 100%; }
+        .btn-success:hover { background: var(--success-hover); }
+        .btn-sm { padding: 5px 10px; font-size: 12px; background: #e9ecef; color: #333; }
+        .btn-sm:hover { background: #dde2e6; }
+        .btn-outline { background: transparent; border: 1px solid #ddd; color: #555; padding: 10px 15px; }
+        .btn-outline:hover { background: #f8f9fa; }
+
+        /* Inputs */
+        .input-group { margin-bottom: 15px; text-align: left; }
+        .input-group label { display: block; font-size: 13px; color: #555; margin-bottom: 5px; font-weight: bold; }
+        .input-group input { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px; outline: none; }
+        .input-group input:focus { border-color: var(--primary); }
+
+        /* FTP Section */
+        .qr-box { margin: 10px auto 20px; padding: 10px; border: 2px dashed #ccc; border-radius: 8px; display: inline-block; text-align: center; background: #fff; }
+        .info-box { background: #f8f9fa; padding: 15px; border-radius: 8px; margin-bottom: 15px; border: 1px solid #e9ecef; }
+        .info-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; border-bottom: 1px solid #eee; padding-bottom: 8px; }
+        .info-row:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+        .label { font-weight: bold; color: #555; font-size: 14px; }
+        .value { color: var(--primary); font-family: monospace; font-size: 14px; word-break: break-all; margin: 0 10px; }
+
+        /* Upload Section */
+        .upload-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        @media (max-width: 500px) { .upload-grid { grid-template-columns: 1fr; } }
+
+        /* Gallery Section */
+        .gallery-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #f0f0f0; padding-bottom: 10px; margin-bottom: 15px; flex-wrap: wrap; gap: 10px; }
+        .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 15px; margin-top: 15px; }
+        .photo-card { position: relative; border-radius: 10px; overflow: hidden; background: #eee; box-shadow: 0 2px 8px rgba(0,0,0,0.1); aspect-ratio: 4/5; cursor: pointer; }
+        .photo-card img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.3s ease; }
+        .photo-card:hover img { transform: scale(1.05); }
+        
+        .photo-actions { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; }
+        .action-icon { width: 34px; height: 34px; border-radius: 50%; background: rgba(255,255,255,0.9); border: none; box-shadow: 0 2px 6px rgba(0,0,0,0.15); display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 16px; transition: 0.2s; color: #333; }
+        .action-icon:hover { background: var(--primary); color: white; transform: scale(1.1); }
+        .action-icon.filter-btn-icon:hover { background: #9c27b0; color: white; }
+
+        /* Modals */
+        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 1000; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 20px; backdrop-filter: blur(5px); }
+        .modal-overlay.active { display: flex; }
+        .modal-content { background: white; padding: 20px; border-radius: 16px; width: 100%; max-width: 500px; text-align: center; }
+        .preview-img { width: 100%; max-height: 50vh; object-fit: contain; border-radius: 8px; background: #111; margin-bottom: 15px; transition: filter 0.3s; }
+        
+        .filter-tray { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 10px; margin-bottom: 15px; scrollbar-width: thin; }
+        .filter-opt { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 5px; cursor: pointer; border: 2px solid transparent; padding: 4px; border-radius: 8px; transition: 0.2s; }
+        .filter-opt.active { border-color: #9c27b0; background: #faf5ff; }
+        .filter-opt img { width: 50px; height: 50px; border-radius: 6px; object-fit: cover; }
+        .filter-opt span { font-size: 11px; font-weight: 600; color: #555; }
+
+        /* Elegant QR Card Styling */
+        .qr-elegant-card { background: #e6e5e0; padding: 40px 20px; border-radius: 12px; text-align: center; box-shadow: 0 10px 20px rgba(0,0,0,0.1); border: 1px solid #d4cfc5; }
+        .qr-elegant-title { color: var(--gold); font-family: 'Georgia', serif; font-size: 26px; font-weight: bold; margin-bottom: 25px; }
+        .qr-wrapper { background: white; padding: 15px; border-radius: 10px; display: inline-block; margin-bottom: 25px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
+        .qr-elegant-eng { color: #222; font-weight: 700; font-size: 17px; margin-bottom: 5px; }
+        .qr-elegant-thai { color: #666; font-size: 14px; }
+        .share-link-input { width: 100%; padding: 12px; margin: 15px 0; border: 1px solid #ddd; border-radius: 8px; outline: none; background: #f9f9f9; color: #555; text-align: center; font-size: 13px; }
+
+        /* Guest Cover */
+        .guest-hero { background: linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%); padding: 30px 20px; text-align: center; border-radius: 12px; margin-bottom: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        .guest-hero h1 { margin: 0 0 10px 0; color: var(--gold); font-family: 'Georgia', serif; font-size: 2rem; }
+        .guest-hero p { margin: 0; color: #555; font-size: 15px; }
+    </style>
+</head>
+<body>
+
+    <!-- 🔒 LOGIN OVERLAY -->
+    <div id="loginOverlay">
+        <div class="login-box">
+            <h2 style="margin-top: 0; color: var(--text-main);">📸 เข้าสู่ระบบ Admin</h2>
+            <p style="font-size: 13px; color: #888;">กรุณาเข้าสู่ระบบเพื่อจัดการรูปภาพและตั้งค่างาน</p>
+            <input type="text" id="loginUser" class="login-input" placeholder="Username (admin)">
+            <input type="password" id="loginPass" class="login-input" placeholder="Password (12345678)">
+            <button class="btn btn-primary" onclick="verifyLogin()">เข้าสู่ระบบ</button>
+            <div id="loginError" style="color: #dc3545; font-size: 13px; margin-top: 10px; display: none;">ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง!</div>
+        </div>
+    </div>
+
+    <!-- 🌐 MAIN WRAPPER -->
+    <div class="main-wrapper" id="mainApp">
+        
+        <!-- ================= ADMIN ONLY SECTIONS ================= -->
+        
+        <!-- ⚙️ Event Settings (Admin) -->
+        <div class="card admin-only">
+            <h2 class="card-header">⚙️ ตั้งค่างาน (Event Settings)</h2>
+            <div class="input-group">
+                <label>ชื่อเจ้าภาพ (แสดงบน QR Code และหน้าแขก)</label>
+                <input type="text" id="hostNameInput" value="คุณแพตตี้ & คุณต๊ะ" placeholder="ตัวอย่าง: คุณแพตตี้ & คุณต๊ะ" onchange="saveSettings()">
+            </div>
+            <div class="input-group">
+                <label>ข้อความต้อนรับ</label>
+                <input type="text" id="welcomeMsgInput" value="ขอบคุณที่มาร่วมเป็นส่วนหนึ่งในวันสำคัญของเรา" placeholder="ข้อความต้อนรับ" onchange="saveSettings()">
+            </div>
+            <button class="btn btn-success" style="width: auto;" onclick="saveSettings()">💾 บันทึกการตั้งค่า</button>
+        </div>
+
+        <!-- 🔗 FTP Connection (Admin) -->
+        <div class="card admin-only">
+            <h2 class="card-header">🔗 ตั้งค่าแอป FTP (สำหรับช่างภาพ)</h2>
+            <p style="text-align: center; margin-bottom: 5px;">สแกน QR Code หรือคัดลอกข้อมูลด้านล่างเพื่อเชื่อมต่อ</p>
+            <div style="text-align: center;">
+                <div class="qr-box">
+                    <img src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=ftp://ahtapol2534:12345678@ftp.notto.app:21/" alt="FTP QR Code">
+                    <p style="margin-top: 8px; margin-bottom: 0; font-size: 11px;">สแกนเพื่อเชื่อมต่อ</p>
+                </div>
+            </div>
+            <div class="info-box">
+                <div class="info-row"><span class="label">Hostname:</span><span class="value" id="hostTxt">ftp.notto.app</span><button class="btn-sm" onclick="copyText('hostTxt')">คัดลอก</button></div>
+                <div class="info-row"><span class="label">User Name:</span><span class="value" id="userTxt">ahtapol2534</span><button class="btn-sm" onclick="copyText('userTxt')">คัดลอก</button></div>
+                <div class="info-row"><span class="label">Password:</span><span class="value" id="passTxt">12345678</span><button class="btn-sm" onclick="copyText('passTxt')">คัดลอก</button></div>
+                <div class="info-row"><span class="label">Port:</span><span class="value" id="portTxt">21</span><button class="btn-sm" onclick="copyText('portTxt')">คัดลอก</button></div>
+            </div>
+        </div>
+
+        <!-- 📤 Upload (Admin) -->
+        <div class="card admin-only">
+            <h2 class="card-header">📤 อัปโหลดรูปภาพเข้าแกลเลอรี่</h2>
+            <p>เลือกรูปภาพ หรือโฟลเดอร์ ระบบจะอัปโหลดอัตโนมัติ</p>
+            <div class="upload-grid">
+                <button class="btn btn-success" onclick="document.getElementById('fileInput').click()">📸 เลือกรูปภาพ</button>
+                <input type="file" id="fileInput" multiple accept="image/*" style="display: none;" onchange="handleFiles(this.files)">
+                <button class="btn btn-primary" onclick="document.getElementById('folderInput').click()" style="background: #17a2b8;">📁 เลือกทั้งโฟลเดอร์</button>
+                <input type="file" id="folderInput" webkitdirectory directory multiple style="display: none;" onchange="handleFiles(this.files)">
+            </div>
+            <div id="uploadStatus" style="margin-top: 10px; font-size: 13px; color: #28a745; text-align: center; font-weight: bold; display: none;">อัปโหลดสำเร็จ!</div>
+        </div>
+
+        <!-- ================= GUEST & ADMIN SECTION ================= -->
+        
+        <!-- 🎉 Guest Hero Header (Guest Only) -->
+        <div class="guest-hero guest-only" style="display: none;">
+            <h1 id="guestHeroTitle">คุณแพตตี้ & คุณต๊ะ</h1>
+            <p id="guestHeroSubtitle">ขอบคุณที่มาร่วมเป็นส่วนหนึ่งในวันสำคัญของเรา</p>
+        </div>
+
+        <!-- 🖼️ Gallery -->
+        <div class="card" style="box-shadow: none; border: 1px solid #eee;">
+            <div class="gallery-header">
+                <h2 style="margin: 0; color: var(--text-main); font-size: 1.25rem;">📸 แกลเลอรี่รูปภาพ</h2>
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <span id="photoCount" style="font-size: 13px; color: #888; font-weight: bold;">0 รูป</span>
+                    
+                    <!-- โหลดทั้งหมดเป็น ZIP -->
+                    <button class="btn btn-outline" id="zipBtn" onclick="downloadAllAsZip()">
+                        📦 โหลดทั้งหมด (ZIP)
+                    </button>
+
+                    <!-- แชร์ QR (Admin Only) -->
+                    <button class="btn btn-primary admin-only" onclick="openShareModal()">
+                        📱 แชร์ QR ให้แขก
+                    </button>
+                </div>
+            </div>
+            
+            <div class="gallery-grid" id="galleryGrid">
+                <!-- รูปภาพจะถูกแสดงที่นี่ -->
+                <div style="grid-column: 1 / -1; text-align: center; padding: 40px 20px; color: #aaa; font-size: 14px;" id="emptyState">
+                    ยังไม่มีรูปภาพในแกลเลอรี่
+                </div>
+            </div>
+        </div>
+
+        <div style="text-align: center; padding: 20px; color: #aaa; font-size: 12px;">
+            Notto.Studio System
+            <br><a href="#" onclick="doLogout(); return false;" class="admin-only" style="color: #888; text-decoration: underline; margin-top: 5px; display: inline-block;">ออกจากระบบ Admin</a>
+        </div>
+
+    </div>
+
+    <!-- ================= MODALS ================= -->
+
+    <!-- 🎨 Filter & Download Modal -->
+    <div class="modal-overlay" id="filterModal" onclick="closeModal()">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <h3 style="margin-top: 0; margin-bottom: 15px;">🎨 ปรับแต่งสีและดาวน์โหลด</h3>
+            <img src="" id="modalPreviewImg" class="preview-img" crossorigin="anonymous">
+            <div class="filter-tray" id="filterOptions"></div>
+            <div style="display: flex; gap: 10px; margin-top: 15px;">
+                <button class="btn" style="flex: 1; background: #e0e0e0; color: #333;" onclick="closeModal()">ปิด</button>
+                <button class="btn" id="dlFilterBtn" style="flex: 2; background: #9c27b0; color: white;" onclick="downloadFilteredImage()">
+                    ⬇️ โหลดรูปลงเครื่อง
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 📱 QR Share Modal (Admin Side) -->
+    <div class="modal-overlay" id="qrShareModal" onclick="closeShareModal()">
+        <div class="modal-content" style="background: transparent; box-shadow: none;" onclick="event.stopPropagation()">
+            <div class="qr-elegant-card">
+                <div class="qr-elegant-title">โหลดรูปได้ฟรี</div>
+                <div class="qr-wrapper" id="guestQrCodeContainer"></div>
+                <div class="qr-elegant-eng">Scan the QR Code to view gallery</div>
+                <div class="qr-elegant-thai">สแกน QR Code เพื่อชมภาพในแกลเลอรี่</div>
+            </div>
+            <div style="background: white; padding: 20px; border-radius: 12px; margin-top: 15px;">
+                <input type="text" id="guestLinkInput" class="share-link-input" readonly>
+                <div style="display: flex; gap: 10px;">
+                    <button class="btn btn-outline" style="flex: 1;" onclick="closeShareModal()">ปิด</button>
+                    <button class="btn btn-success" style="flex: 2;" onclick="copyGuestLink()">📋 คัดลอกลิงก์</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- DATA STATE ---
+        let uploadedPhotos = []; 
+        let eventConfig = {
+            hostName: "คุณแพตตี้ & คุณต๊ะ",
+            welcomeMsg: "ขอบคุณที่มาร่วมเป็นส่วนหนึ่งในวันสำคัญของเรา"
+        };
+        let isGuestMode = false;
+
+        const filters = [
+            { name: 'ต้นฉบับ', css: 'none' },
+            { name: 'สดใส', css: 'saturate(150%) contrast(110%)' },
+            { name: 'วินเทจ', css: 'sepia(60%) hue-rotate(-15deg) saturate(120%)' },
+            { name: 'คลาสสิก', css: 'grayscale(100%) contrast(120%)' },
+            { name: 'อบอุ่น', css: 'sepia(30%) brightness(105%) hue-rotate(-10deg)' },
+            { name: 'โทนเย็น', css: 'hue-rotate(180deg) saturate(80%) brightness(110%)' }
+        ];
+
+        // --- INIT & AUTH ---
+        window.onload = function() {
+            loadSettings();
+            
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.get('guest') === '1') {
+                // โหมดแขก
+                isGuestMode = true;
+                document.getElementById('loginOverlay').style.display = 'none';
+                document.getElementById('mainApp').style.display = 'flex';
+                
+                // ซ่อน Admin Only, แสดง Guest Only
+                document.querySelectorAll('.admin-only').forEach(el => el.style.display = 'none');
+                document.querySelectorAll('.guest-only').forEach(el => el.style.display = 'block');
+                
+                // โหลด Mock Data ให้แขกดูเป็นตัวอย่าง (ถ้าไม่มีรูป)
+                if(uploadedPhotos.length === 0) loadMockPhotos();
+            } else {
+                // เช็ค Login Session (อย่างง่าย)
+                if (sessionStorage.getItem('isAdminLogged') === 'true') {
+                    document.getElementById('loginOverlay').style.display = 'none';
+                    document.getElementById('mainApp').style.display = 'flex';
+                }
+            }
+            updateGalleryUI();
+            applySettingsToUI();
+        };
+
+        function verifyLogin() {
+            const u = document.getElementById('loginUser').value;
+            const p = document.getElementById('loginPass').value;
+            if (u === 'admin' && p === '12345678') {
+                sessionStorage.setItem('isAdminLogged', 'true');
+                document.getElementById('loginOverlay').style.display = 'none';
+                document.getElementById('mainApp').style.display = 'flex';
+            } else {
+                document.getElementById('loginError').style.display = 'block';
+            }
+        }
+
+        function doLogout() {
+            sessionStorage.removeItem('isAdminLogged');
+            window.location.reload();
+        }
+
+        // --- SETTINGS MANAGEMENT ---
+        function saveSettings() {
+            eventConfig.hostName = document.getElementById('hostNameInput').value;
+            eventConfig.welcomeMsg = document.getElementById('welcomeMsgInput').value;
+            localStorage.setItem('nottoEventConfig', JSON.stringify(eventConfig));
+            applySettingsToUI();
+            alert('บันทึกการตั้งค่าแล้ว');
+        }
+
+        function loadSettings() {
+            const saved = localStorage.getItem('nottoEventConfig');
+            if (saved) {
+                eventConfig = JSON.parse(saved);
+                document.getElementById('hostNameInput').value = eventConfig.hostName;
+                document.getElementById('welcomeMsgInput').value = eventConfig.welcomeMsg;
+            }
+        }
+
+        function applySettingsToUI() {
+            document.getElementById('guestHeroTitle').innerText = eventConfig.hostName;
+            document.getElementById('guestHeroSubtitle').innerText = eventConfig.welcomeMsg;
+        }
+
+        function copyText(elementId) {
+            const text = document.getElementById(elementId).innerText;
+            navigator.clipboard.writeText(text).then(() => alert('คัดลอกเรียบร้อย!')).catch(() => {
+                const ta = document.createElement("textarea"); ta.value = text;
+                document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+                alert('คัดลอกเรียบร้อย!');
+            });
+        }
+
+        // --- UPLOAD & GALLERY ---
+        function handleFiles(files) {
+            if (!files || files.length === 0) return;
+            const status = document.getElementById('uploadStatus');
+            status.style.display = 'block';
+            status.innerText = `กำลังประมวลผล ${files.length} ไฟล์...`;
+
+            Array.from(files).forEach(file => {
+                if (!file.type.startsWith('image/')) return;
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const photoData = { id: Date.now() + Math.random(), url: e.target.result, name: file.name };
+                    uploadedPhotos.push(photoData);
+                    updateGalleryUI();
+                };
+                reader.readAsDataURL(file);
+            });
+
+            setTimeout(() => {
+                status.innerText = 'อัปโหลดสำเร็จ!';
+                setTimeout(() => status.style.display = 'none', 3000);
+            }, 1000);
+        }
+
+        function loadMockPhotos() {
+            const mocks = [
+                'https://images.unsplash.com/photo-1519741497674-611481863552?q=80&w=800',
+                'https://images.unsplash.com/photo-1511285560982-1351cdeb9821?q=80&w=800',
+                'https://images.unsplash.com/photo-1520854221256-17451cc330e7?q=80&w=800'
+            ];
+            mocks.forEach((url, i) => {
+                uploadedPhotos.push({ id: i, url: url, name: `sample_${i+1}.jpg` });
+            });
+        }
+
+        function updateGalleryUI() {
+            const grid = document.getElementById('galleryGrid');
+            const emptyState = document.getElementById('emptyState');
+            document.getElementById('photoCount').innerText = `${uploadedPhotos.length} รูป`;
+            
+            grid.innerHTML = '';
+            if (uploadedPhotos.length === 0) {
+                grid.appendChild(emptyState);
+                emptyState.style.display = 'block';
+                return;
+            }
+
+            uploadedPhotos.forEach(photo => {
+                const card = document.createElement('div');
+                card.className = 'photo-card';
+                card.onclick = () => openFilterModal(photo.url, photo.name);
+                card.innerHTML = `
+                    <img src="${photo.url}" alt="${photo.name}">
+                    <div class="photo-actions">
+                        <button class="action-icon filter-btn-icon" title="แต่งสี/โหลด" onclick="event.stopPropagation(); openFilterModal('${photo.url}', '${photo.name}')">🎨</button>
+                        <button class="action-icon" title="ดาวน์โหลดด่วน" onclick="event.stopPropagation(); forceDownload('${photo.url}', '${photo.name}')">⬇️</button>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        // --- FILTER & DOWNLOAD ---
+        const modal = document.getElementById('filterModal');
+        const modalImg = document.getElementById('modalPreviewImg');
+        const filterOptionsBox = document.getElementById('filterOptions');
+        let currentEditingUrl = '', currentEditingName = '', currentAppliedFilter = 'none';
+
+        function openFilterModal(url, filename) {
+            currentEditingUrl = url; currentEditingName = filename; currentAppliedFilter = 'none';
+            modalImg.src = url; modalImg.style.filter = 'none';
+            
+            filterOptionsBox.innerHTML = '';
+            filters.forEach((f, index) => {
+                const opt = document.createElement('div');
+                opt.className = `filter-opt ${index === 0 ? 'active' : ''}`;
+                opt.innerHTML = `<img src="${url}" style="filter: ${f.css};"><span>${f.name}</span>`;
+                opt.onclick = () => {
+                    document.querySelectorAll('.filter-opt').forEach(el => el.classList.remove('active'));
+                    opt.classList.add('active');
+                    modalImg.style.filter = f.css;
+                    currentAppliedFilter = f.css;
+                };
+                filterOptionsBox.appendChild(opt);
+            });
+            modal.classList.add('active');
+        }
+
+        function closeModal() { modal.classList.remove('active'); }
+
+        function downloadFilteredImage() {
+            const btn = document.getElementById('dlFilterBtn');
+            const originalText = btn.innerHTML;
+            btn.innerHTML = "⏳ กำลังประมวลผล..."; btn.style.opacity = "0.7";
+
+            if (currentAppliedFilter === 'none') {
+                forceDownload(currentEditingUrl, currentEditingName);
+                resetBtn(btn, originalText);
+                return;
+            }
+
+            const img = new Image(); img.crossOrigin = "Anonymous";
+            img.onload = () => {
+                const canvas = document.createElement('canvas');
+                canvas.width = img.width; canvas.height = img.height;
+                const ctx = canvas.getContext('2d');
+                ctx.filter = currentAppliedFilter;
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                
+                canvas.toBlob((blob) => {
+                    const blobUrl = window.URL.createObjectURL(blob);
+                    forceDownload(blobUrl, `Filtered_${currentEditingName}`);
+                    setTimeout(() => window.URL.revokeObjectURL(blobUrl), 2000);
+                    resetBtn(btn, originalText);
+                }, 'image/jpeg', 0.95);
+            };
+            img.onerror = () => { forceDownload(currentEditingUrl, currentEditingName); resetBtn(btn, originalText); };
+            img.src = currentEditingUrl;
+        }
+
+        function resetBtn(btn, text) { setTimeout(() => { btn.innerHTML = text; btn.style.opacity = "1"; closeModal(); }, 800); }
+
+        async function forceDownload(url, filename) {
+            try {
+                const response = await fetch(url, { mode: 'cors' });
+                const blob = await response.blob();
+                const blobUrl = window.URL.createObjectURL(blob);
+                const a = document.createElement('a'); a.href = blobUrl; a.download = filename;
+                document.body.appendChild(a); a.click(); document.body.removeChild(a);
+                setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1000);
+            } catch (err) {
+                const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.download = filename;
+                document.body.appendChild(a); a.click(); document.body.removeChild(a);
+            }
+        }
+
+        // --- DOWNLOAD ALL (ZIP) ---
+        async function downloadAllAsZip() {
+            if(uploadedPhotos.length === 0) return alert("ไม่มีรูปให้ดาวน์โหลด");
+            const btn = document.getElementById('zipBtn');
+            const originalText = btn.innerHTML;
+            btn.innerHTML = '⏳ เตรียมไฟล์...'; btn.disabled = true;
+
+            try {
+                const zip = new JSZip();
+                let count = 0;
+                for(const p of uploadedPhotos) {
+                    try {
+                        const response = await fetch(p.url, { mode: 'cors' });
+                        const blob = await response.blob();
+                        zip.file(p.name, blob);
+                    } catch(e) { console.warn("Cannot zip file:", p.name); }
+                    count++;
+                    btn.innerHTML = `⏳ ${count}/${uploadedPhotos.length}`;
+                }
+                btn.innerHTML = '⏳ กำลังบีบอัด...';
+                const zipContent = await zip.generateAsync({type:"blob"});
+                saveAs(zipContent, `${eventConfig.hostName.replace(/ /g, '_')}_Gallery.zip`);
+                btn.innerHTML = '✅ สำเร็จ!';
+            } catch(err) {
+                alert('เกิดข้อผิดพลาด: ' + err.message);
+            } finally {
+                setTimeout(() => { btn.innerHTML = originalText; btn.disabled = false; }, 3000);
+            }
+        }
+
+        // --- SHARE QR MODAL ---
+        const qrShareModal = document.getElementById('qrShareModal');
+        let qrCodeInstance = null;
+
+        function openShareModal() {
+            const guestLink = window.location.origin + window.location.pathname + "?guest=1";
+            document.getElementById('guestLinkInput').value = guestLink;
+
+            const qrContainer = document.getElementById('guestQrCodeContainer');
+            qrContainer.innerHTML = "";
+            qrCodeInstance = new QRCode(qrContainer, { text: guestLink, width: 180, height: 180, colorDark: "#222222", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel.H });
+
+            qrShareModal.classList.add('active');
+        }
+
+        function closeShareModal() { qrShareModal.classList.remove('active'); }
+        function copyGuestLink() {
+            const input = document.getElementById('guestLinkInput');
+            input.select(); input.setSelectionRange(0, 99999); 
+            try { document.execCommand('copy'); alert('คัดลอกลิงก์สำหรับส่งให้แขกเรียบร้อย!'); } catch (e) { alert('ไม่สามารถคัดลอกได้'); }
+        }
+    </script>
+</body>
+</html>
